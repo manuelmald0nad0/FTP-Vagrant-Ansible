@@ -1,0 +1,16 @@
+acl "red_privada" {
+    127.0.0.1;
+    192.168.57.0/24;
+};
+
+options {
+    directory "/var/cache/bind";
+
+    recursion yes;
+    allow-query { any; };
+    allow-recursion { red_privada; };
+    allow-query-cache { red_privada; };
+
+    dnssec-validation auto;
+    listen-on { any; };
+    listen-on-v6 { any; };

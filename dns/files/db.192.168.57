@@ -1,0 +1,12 @@
+$TTL    604800
+@       IN      SOA     dns.equipo.test. admin.equipo.test. (
+                              2026112301 ; Serial (incrementar al modificar)
+                         604800         ; Refresh
+                          86400         ; Retry
+                        2419200         ; Expire
+                         604800 )       ; Negative Cache TTL
+;
+@       IN      NS      dns.equipo.test.
+5       IN      PTR     dns.equipo.test.
+6       IN      PTR     ansible.equipo.test.
+7       IN      PTR     negocio.equipo.test.
