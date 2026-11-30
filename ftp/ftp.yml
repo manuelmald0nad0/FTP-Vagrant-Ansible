@@ -1,0 +1,123 @@
+---
+- name: Provisionar el servidor FTP
+  hosts: negocio
+  become: true
+
+  vars_files:
+    - vars/vault.yml
+
+  tasks:
+    - name: Instalar vsftpd y dependencias criptográficas
+      ansible.builtin.apt:
+        name:
+          - vsftpd
+          - python3-cryptography
+        state: present
+        update_cache: true
+
+    - name: Crear grupo de usuarios FTP
+      ansible.builtin.group:
+        name: ftpusers
+        state: present
+
+    - name: Crear grupo de publicación web
+      ansible.builtin.group:
+        name: webpublish
+        state: present
+
+    - name: Crear usuarios FTP
+      ansible.builtin.user:
+        name: "{{ item }}"
+        groups: ftpusers
+        append: true
+        create_home: true
+        password: "{{ ftp_password_hashes[item] }}"
+        state: present
+      loop:
+        - juan
+        - ana
+
+    - name: Añadir a ana al grupo de publicación web
+      ansible.builtin.user:
+        name: ana
+        groups: webpublish
+        append: true
+
+    - name: Preparar el document root para la publicación de ana
+      ansible.builtin.file:
+        path: /var/www/html
+        state: directory
+        owner: root
+        group: webpublish
+        mode: "2775"
+
+    - name: Crear directorio para certificados SSL de vsftpd
+      ansible.builtin.file:
+        path: /etc/ssl/equipo
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Crear clave privada para vsftpd
+      community.crypto.openssl_privatekey:
+        path: /etc/ssl/equipo/vsftpd.key
+        size: 2048
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Crear certificado autofirmado para vsftpd
+      community.crypto.openssl_certificate:
+        path: /etc/ssl/equipo/vsftpd.crt
+        privatekey_path: /etc/ssl/equipo/vsftpd.key
+        csr_path: /tmp/vsftpd.csr
+        provider: selfsigned
+        selfsigned_not_after: "+365d"
+        common_name: ftp.equipo.test
+        subject_alt_name:
+          - "DNS:ftp.equipo.test"
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reiniciar vsftpd
+
+    - name: Crear directorio de configuración por usuario en vsftpd
+      ansible.builtin.file:
+        path: /etc/vsftpd/user_conf
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Configurar directorio raíz /var/www/html para ana
+      ansible.builtin.copy:
+        dest: /etc/vsftpd/user_conf/ana
+        content: |
+          local_root=/var/www/html
+          chroot_local_user=NO
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reiniciar vsftpd
+
+    - name: Copiar configuración de vsftpd al servidor
+      ansible.builtin.copy:
+        src: files/vsftpd.conf
+        dest: /etc/vsftpd.conf
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reiniciar vsftpd
+
+    - name: Habilitar e iniciar vsftpd
+      ansible.builtin.service:
+        name: vsftpd
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Reiniciar vsftpd
+      ansible.builtin.service:
+        name: vsftpd
+        state: restarted
